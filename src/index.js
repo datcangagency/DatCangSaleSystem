@@ -1,7 +1,7 @@
 // Dat Cang - Quan ly khach (Cloudflare Worker + D1). Chi chua ma nguon; du lieu nam trong D1.
 // Moi API: POST /api/<ten>, body JSON, token trong header Authorization: Bearer <token>.
 
-const SESSION_MS = 6 * 3600 * 1000, MAX_FAIL = 5, LOCK_MS = 15 * 60 * 1000;
+const SESSION_MS = 7 * 24 * 3600 * 1000, MAX_FAIL = 5, LOCK_MS = 15 * 60 * 1000;
 const PBKDF2_ITERS = 10000;          // Goi y: Workers Free chi cho 10 ms CPU/yeu cau; do thuc te truoc khi tang
 const MIN_PASS = 10;
 const ROLES = ['Admin', 'Trưởng phòng', 'QLDA', 'Sale'];

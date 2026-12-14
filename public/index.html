@@ -253,17 +253,19 @@ select.sao{letter-spacing:1px}select.sao.s3{background:#ffd75e;color:#5c4300}
 var T=null,U=null,DM=null,LEADS=[],CUR=null,CLOSED=['Đã ký','Mất','Không tiềm năng'],LOSS=['Mất','Không tiềm năng'];
 function $(i){return document.getElementById(i)}
 function msg(id,t,ok){var e=$(id);e.className='msg '+(ok?'okm':'err');e.textContent=t||'';if(!t)e.className=''}
+function luuT(t){try{if(t)localStorage.setItem('t',t);else localStorage.removeItem('t')}catch(e){}}
+function docT(){try{return localStorage.getItem('t')}catch(e){return null}}
 function call(fn,args,cb){
   var h={'content-type':'application/json'};if(T)h.authorization='Bearer '+T;
   fetch('/api/'+fn,{method:'POST',headers:h,body:JSON.stringify(args||{})}).then(function(r){return r.json()}).then(function(r){
-    if(r&&r.expired){T=null;try{sessionStorage.removeItem('t')}catch(e){}view('vLogin');msg('lm',r.msg);return}cb(r)})
+    if(r&&r.expired){if(docT()===T)luuT(null);T=null;view('vLogin');msg('lm',r.msg);return}cb(r)})
   .catch(function(){alert('Mất kết nối, thử lại.')})}
 function view(v){['vLogin','vPass','vApp'].forEach(function(x){$(x).classList.toggle('hidden',x!==v)});
   $('who').textContent=U&&v!=='vLogin'?U.ten+' ('+U.role+')':'';$('nav').classList.toggle('hidden',v!=='vApp');$('bOut').classList.toggle('hidden',v==='vLogin')}
 function show(p){var k=p.charAt(0).toUpperCase()+p.slice(1);dongModal();PHIEU=null;var muc=p==='detail'||p==='gd'?'list':p==='hdDetail'?'hd':p;[].forEach.call($('nav').children,function(b){b.classList.toggle('on',b.getAttribute('data-p')===muc)});document.querySelector('.wrap').classList.toggle('rong',k==='List');['Add','List','Gd','Users','Detail','Report','Dash','Hd','HdDetail','Rev'].forEach(function(x){$('p'+x).classList.toggle('hidden',x!==k)});
   if(k!=='Detail'&&k!=='HdDetail'&&/^#(lead|hd)\//.test(location.hash))history.replaceState(null,'',location.pathname);if(k==='List')loadList();if(k==='Users')loadUsers();if(k==='Report')initReport();if(k==='Dash')initDash();if(k==='Hd')loadHd();if(k==='Rev')initRev()}
 function doLogin(){msg('lm','');call('login',{username:$('lu').value,password:$('lp').value},function(r){
-  if(!r.ok){msg('lm',r.msg);return}T=r.token;U=r.user;try{sessionStorage.setItem('t',T)}catch(e){}$('lp').value='';after()})}
+  if(!r.ok){msg('lm',r.msg);return}T=r.token;U=r.user;luuT(T);$('lp').value='';after()})}
 function after(){if(U.doiMK){view('vPass');return}
   call('layDanhMuc',{},function(r){DM=r.dm;fill();$('bUsers').classList.toggle('hidden',U.role!=='Admin');$('bRev').classList.toggle('hidden',!laQuanLy());view('vApp');route()})}
 function opts(a,ph){return(ph?'<option value="">'+ph+'</option>':'')+a.map(function(x){return'<option>'+esc(x)+'</option>'}).join('')}
@@ -280,7 +282,7 @@ function srcChange(){var n=$('aNguon').value,lk=(DM.nguonLink||[]).indexOf(n)>=0
   $('aSdtReq').textContent=lk?'(chưa có thì để trống, phải có link)':'(bắt buộc với nguồn này)'}
 function doPass(){call('doiMatKhau',{cu:$('pc').value,moi:$('pn').value},function(r){
   if(!r.ok){msg('pm',r.msg);return}$('pc').value='';$('pn').value='';U.doiMK=false;after()})}
-function doLogout(){call('logout',{},function(){T=null;U=null;try{sessionStorage.removeItem('t')}catch(e){}view('vLogin')})}
+function doLogout(){call('logout',{},function(){if(docT()===T)luuT(null);T=null;U=null;view('vLogin')})}
 function doAdd(){$('aBtn').disabled=true;msg('am','');
   call('themLead',{ngayNhan:$('aNgay').value,nguon:$('aNguon').value,ten:$('aTen').value,sdt:$('aSdt').value,link:$('aLink').value,cachSdt:$('aCach').value,
    sale:$('aSale').value,giaTri:$('aGia').value,tomLuoc:$('aTl').value,ghiChu:$('aGc').value,loaiViec:$('aLoai').value,hanhDong:$('aHd').value,ngayHanhDong:$('aNgayHd').value},function(r){
@@ -698,5 +700,5 @@ function resetPw(u){if(!confirm('Đặt lại mật khẩu của '+u+'?'))return
 function toggleUser(u,on){call('tatTaiKhoan',{username:u,bat:on},function(r){if(!r.ok){msg('umsg',r.msg);return}loadUsers()})}
 function doNewUser(){call('taoTaiKhoan',{username:$('nUser').value,ten:$('nTen').value,role:$('nRole').value},function(r){
   if(!r.ok){msg('umsg',r.msg);return}msg('umsg','Đã tạo. Mật khẩu tạm: '+r.matKhauTam+' (chỉ hiện một lần, gửi riêng cho người đó)',true);$('nUser').value='';$('nTen').value='';loadUsers()})}
-(function(){var t=null;try{t=sessionStorage.getItem('t')}catch(e){}if(t){T=t;call('phien',{},function(r){if(r.ok){U=r.user;after()}})}})();
+(function(){var t=docT();if(t){T=t;call('phien',{},function(r){if(r.ok){U=r.user;after()}})}})();
 </script></body></html>

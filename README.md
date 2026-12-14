@@ -5,7 +5,7 @@ Hệ thống nội bộ của Đất Cảng. **Repo này chỉ chứa mã nguồ
 ## Kiến trúc (hướng C, đề xuất ngày 27/11/2026)
 - Cloudflare Worker (`src/index.js`) phục vụ cả API (`/api/*`) và giao diện (`public/`).
 - Dữ liệu trong Cloudflare D1 (SQLite), lược đồ ở `migrations/`.
-- Đăng nhập riêng của công ty (PBKDF2, khóa sau 5 lần sai, phiên 6 giờ), nhật ký thao tác trong bảng `audit`.
+- Đăng nhập riêng của công ty (PBKDF2, khóa sau 5 lần sai, nhớ đăng nhập 7 ngày trên trình duyệt), nhật ký thao tác trong bảng `audit`.
 - `legacy-apps-script/`: bản thử cũ trên Google Apps Script + Google Trang tính (chỉ để tham khảo).
 
 ## Chạy thử cục bộ

@@ -243,7 +243,7 @@ select.sao{letter-spacing:1px}select.sao.s3{background:#ffd75e;color:#5c4300}
   <div class="grid">
    <div><label>Tên đăng nhập <span class="hint">(chữ thường, số, _ .)</span></label><input id="nUser"></div>
    <div><label>Họ tên <span class="hint">(Sale phải trùng tên trong danh mục Sale)</span></label><input id="nTen"></div>
-   <div><label>Vai trò</label><select id="nRole"><option>Sale</option><option>QLDA</option><option>Admin</option></select></div>
+   <div><label>Vai trò</label><select id="nRole"><option>Sale</option><option>Trưởng phòng</option><option>QLDA</option><option>Admin</option></select></div>
   </div>
   <p><button onclick="doNewUser()">Tạo và sinh mật khẩu tạm</button></p>
  </div>
@@ -265,13 +265,14 @@ function show(p){var k=p.charAt(0).toUpperCase()+p.slice(1);dongModal();PHIEU=nu
 function doLogin(){msg('lm','');call('login',{username:$('lu').value,password:$('lp').value},function(r){
   if(!r.ok){msg('lm',r.msg);return}T=r.token;U=r.user;try{sessionStorage.setItem('t',T)}catch(e){}$('lp').value='';after()})}
 function after(){if(U.doiMK){view('vPass');return}
-  call('layDanhMuc',{},function(r){DM=r.dm;fill();$('bUsers').classList.toggle('hidden',U.role!=='Admin');$('bRev').classList.toggle('hidden',U.role!=='Admin');view('vApp');route()})}
+  call('layDanhMuc',{},function(r){DM=r.dm;fill();$('bUsers').classList.toggle('hidden',U.role!=='Admin');$('bRev').classList.toggle('hidden',!laQuanLy());view('vApp');route()})}
 function opts(a,ph){return(ph?'<option value="">'+ph+'</option>':'')+a.map(function(x){return'<option>'+esc(x)+'</option>'}).join('')}
+function laQuanLy(){return U.role==='Admin'||U.role==='Trưởng phòng'}
 function fill(){
   $('aNguon').innerHTML=opts(DM.nguon,'-- chọn --');$('aSale').innerHTML=opts(DM.sale,'-- chọn --');$('aCach').innerHTML=opts(DM.cachSdt,'-- chọn --');
   $('aLoai').innerHTML=opts(DM.loaiViec,'-- chọn --');$('gGd').innerHTML=opts(DM.giaiDoan);$('gMuc').innerHTML=opts(['Chưa phân loại'].concat(DM.mucTiemNang));
   $('gLoai').innerHTML=opts(DM.loaiViec,'-- chọn --');$('gLy').innerHTML=opts(DM.lyDo,'-- chọn --');$('gQlda').innerHTML=opts(DM.qlda,'-- chưa chọn --');
-  if(U.role==='Sale'){$('aSale').value=U.ten;$('aSale').disabled=true}else $('aSale').disabled=false;
+  if(U.role==='Sale'){$('aSale').value=U.ten;$('aSale').disabled=true}else{$('aSale').disabled=false;if(U.role==='Trưởng phòng'&&DM.sale.indexOf(U.ten)>=0)$('aSale').value=U.ten}
   $('fSale').innerHTML='<option value="">Tất cả Sale</option><option value="@toi">Lead của tôi</option>'+opts(DM.sale);locMacDinh();
   var d=new Date(),s=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);$('aNgay').value=s;$('aNgayHd').value=homNay();srcChange()}
 function srcChange(){var n=$('aNguon').value,lk=(DM.nguonLink||[]).indexOf(n)>=0,has=$('aSdt').value.trim()!=='';
@@ -410,18 +411,19 @@ function hdNew(){$('hdNewF').innerHTML='<div class="grid"><div><label>Tên khác
 function hdFromLead(ma,ten,sale){hdNew();$('nKhach').value=ten;$('nSale').value=sale;window.__lead=ma;hsDien('n',HSLEAD[ma]||{})}
 function hdCreate(){var a=hdRead('n');a.khach=$('nKhach').value;a.sale=$('nSale').value;a.leadMa=window.__lead||'';call('taoHopDong',a,function(r){if(!r.ok){msg('hdnm',r.msg);return}$('hdNew').classList.add('hidden');loadHd();setTimeout(function(){msg('hdmsg','Đã tạo hợp đồng '+r.ma+'.',true)},300)})}
 function openHd(ma){var h='#hd/'+encodeURIComponent(ma);if(location.hash!==h)history.replaceState(null,'',location.pathname+h);show('hdDetail');msg('hddmsg','');$('hddTitle').textContent='Đang tải...';
-  call('chiTietHopDong',{ma:ma},function(r){if(!r.ok){$('hddTitle').textContent=ma;msg('hddmsg',r.msg);return}HDC=r.hd;var c=r.hd,ad=U.role==='Admin',xt=U.role==='Admin'||U.role==='QLDA';
+  call('chiTietHopDong',{ma:ma},function(r){if(!r.ok){$('hddTitle').textContent=ma;msg('hddmsg',r.msg);return}HDC=r.hd;var c=r.hd,ad=laQuanLy(),xt=U.role==='Admin'||U.role==='QLDA';
    $('hddTitle').textContent=c.ma+' · '+c.khach;$('hddBadges').innerHTML='<b>'+esc(c.trangThai)+'</b> · '+esc(c.loai)+' · Còn phải thu: <b>'+vnd(c.conPhai)+'</b>'+(c.canXacNhan?' · <b style="color:#c0392b">⚠ cần xác nhận lại dữ liệu</b>':'')+(c.leadMa?' · <a href="#lead/'+encodeURIComponent(c.leadMa)+'">xem lead</a>':'');
    $('hddActs').innerHTML=(ad?'<button class="sec" onclick="hdEdit()">Sửa thông tin</button> <button class="sec" onclick="hdStatus()">Đổi trạng thái</button>'+(c.canXacNhan?' <button class="sec" onclick="hdOk()">Đánh dấu đã xác nhận</button>':''):'')+(U.role!=='QLDA'?' <button class="sec" onclick="hdHs()">QLDA &amp; link Brief</button>':'');$('hddHsF').innerHTML='';
    $('hddCb').innerHTML=cbHtml(r.canhBao);$('hddFields').innerHTML=oTT(hdInfoRow(c));
    var acc=0;$('hddDots').innerHTML=tbl(['Đợt','Tỷ lệ','Số tiền','Hạn thu','Tình trạng'],c.dots.map(function(x){acc+=x.soTien;var st=c.daThu>=acc?'Đã thu đủ':(c.daThu>acc-x.soTien?'Thu một phần':(x.han<r_today()?'<b style="color:#b3261e">Quá hạn</b>':'Chưa đến hạn'));return[x.dot,x.tyLe+'%',vnd(x.soTien),dmy(x.han),st]}));
-   $('hddThu').innerHTML=r.thu.length?tbl(['Ngày thu','Số tiền','Ghi chú','Người nhập'],r.thu.map(function(x){return[dmy(x.ngay),vnd(x.so_tien),esc(x.ghi_chu),esc(x.boi)]}))+'<p><b>Tổng đã thu: '+vnd(c.daThu)+'</b></p>':'<p class="hint">Chưa có khoản thu nào.</p>';
+   $('hddThu').innerHTML=r.thu.length?tbl(['Ngày thu','Số tiền','Ghi chú','Người nhập',''],r.thu.map(function(x){var h=x.huy_luc,g=function(v){return h?'<s>'+v+'</s>':v};return[g(dmy(x.ngay)),g(vnd(x.so_tien)),g(esc(x.ghi_chu)),g(esc(x.boi)),h?'<span class="hint">Đã hủy · '+esc(x.huy_boi)+' · '+dt(x.huy_luc)+' · '+esc(x.huy_ly_do)+'</span>':(ad?'<button class="sec xoa" onclick="hdHuyThu('+Number(x.id)+')">Hủy</button>':'')]}))+'<p><b>Tổng đã thu: '+vnd(c.daThu)+'</b></p>':'<p class="hint">Chưa có khoản thu nào.</p>';
    $('hddThuF').classList.toggle('hidden',!ad);$('tNgay').value=r_today();$('tTien').value='';$('tGc').value='';
    $('hddTt').innerHTML=r.thucThi.length?tbl(['Ngày','Loại','SL','Nội dung','Người ghi'],r.thucThi.map(function(x){return[dmy(x.ngay),esc(x.loai),x.so_luong||'',esc(x.noi_dung),esc(x.boi)]}))+(c.loai==='Theo gói'?'<p><b>Đã giao '+c.giao+'/'+c.camKet+' '+esc(c.donVi)+'</b></p>':''):'<p class="hint">Chưa có sự kiện thực thi nào.</p>';
    $('hddTtF').classList.toggle('hidden',!xt);$('xLoai').innerHTML=opts(r.loaiThucThi);$('xNgay').value=r_today();$('xNd').value='';$('xSoLuong').value='1';xChange()})}
 function r_today(){return new Date(Date.now()+7*3600000).toISOString().slice(0,10)}
 function xChange(){$('xSl').classList.toggle('hidden',$('xLoai').value!=='Giao sản phẩm')}
 function hdThu(){call('ghiThuTien',{ma:HDC.ma,ngay:$('tNgay').value,soTien:String($('tTien').value).replace(/[.,\s]/g,''),ghiChu:$('tGc').value},function(r){if(!r.ok){msg('hddmsg',r.msg);return}openHd(HDC.ma);setTimeout(function(){msg('hddmsg','Đã ghi khoản thu.',true)},400)})}
+function hdHuyThu(id){var ly=prompt('Hủy khoản thu này? Dòng vẫn được giữ lại.\nNhập lý do hủy (bắt buộc):','');if(ly===null)return;call('huyThuTien',{id:id,lyDo:ly},function(r){if(!r.ok){msg('hddmsg',r.msg);return}openHd(HDC.ma);setTimeout(function(){msg('hddmsg','Đã hủy khoản thu.',true)},400)})}
 function hdTt(){call('ghiThucThi',{ma:HDC.ma,loai:$('xLoai').value,ngay:$('xNgay').value,soLuong:$('xSoLuong').value,noiDung:$('xNd').value},function(r){if(!r.ok){msg('hddmsg',r.msg);return}openHd(HDC.ma);setTimeout(function(){msg('hddmsg','Đã ghi sự kiện thực thi.',true)},400)})}
 function hdStatus(){var v=prompt('Trạng thái mới (Đang thực hiện / Hoàn thành / Hủy):',HDC.trangThai);if(!v)return;call('suaHopDong',{ma:HDC.ma,trangThai:v.trim()},function(r){if(!r.ok){msg('hddmsg',r.msg);return}openHd(HDC.ma)})}
 function hdOk(){call('suaHopDong',{ma:HDC.ma,canXacNhan:0},function(r){if(!r.ok){msg('hddmsg',r.msg);return}openHd(HDC.ma)})}
@@ -686,8 +688,10 @@ function dYkLuu(){var ma=D.ma,m=[].filter.call(document.querySelectorAll('#dYk i
   $('dYkLuu').disabled=true;call('ghiYKien',{ma:ma,muc:m,ghiChu:$('dYkGhi').value.trim()},function(r){if(!r.ok){$('dYkLuu').disabled=false;msg('dYkMsg',r.msg);return}openDetail(ma);setTimeout(function(){msg('dmsg','Đã ghi ý kiến khách.',true)},400)})}
 var TK=[];
 function loadUsers(){call('danhSachTaiKhoan',{},function(r){if(!r.ok){msg('umsg',r.msg);return}
-  TK=r.users;$('ub').innerHTML=r.users.map(function(u,i){return'<tr><td>'+esc(u.username)+'</td><td>'+esc(u.ten)+'</td><td>'+esc(u.role)+'</td><td>'+(u.active?'Hoạt động':'Đã tắt')+'</td><td>'+
+  TK=r.users;$('ub').innerHTML=r.users.map(function(u,i){return'<tr><td>'+esc(u.username)+'</td><td>'+esc(u.ten)+'</td><td>'+(u.username===U.username?esc(u.role):'<select aria-label="Vai trò của '+esc(u.username)+'" onchange="doiVaiTro('+i+',this.value)">'+['Sale','Trưởng phòng','QLDA','Admin'].map(function(v){return'<option'+(v===u.role?' selected':'')+'>'+v+'</option>'}).join('')+'</select>')+'</td><td>'+(u.active?'Hoạt động':'Đã tắt')+'</td><td>'+
    '<button class="sec" onclick="resetPw(\''+esc(u.username)+'\')">Đặt lại mật khẩu</button> <button class="sec" onclick="toggleUser(\''+esc(u.username)+'\','+(u.active?0:1)+')">'+(u.active?'Tắt':'Bật')+'</button>'+(u.username===U.username?'':' <button class="sec xoa" onclick="xoaTk('+i+')">Xóa</button>')+'</td></tr>'}).join('')})}
+function doiVaiTro(i,v){var u=TK[i];if(!u||!confirm('Đổi vai trò của "'+u.username+'" ('+u.ten+') từ '+u.role+' sang '+v+'?\nNgười này sẽ phải đăng nhập lại.')){loadUsers();return}
+  call('doiVaiTro',{username:u.username,role:v},function(r){if(!r.ok){msg('umsg',r.msg);loadUsers();return}msg('umsg','Đã đổi vai trò của '+u.username+' sang '+v+'.',true);loadUsers()})}
 function xoaTk(i){var u=TK[i];if(!u||!confirm('Xóa hẳn tài khoản "'+u.username+'" ('+u.ten+')?\n\nNgười dùng tài khoản này bị đăng xuất ngay. Không khôi phục được.\nLead, hợp đồng và lịch sử giữ nguyên.'+(u.role==='Sale'?'\nMuốn đứng tên Sale "'+u.ten+'" lại thì phải tạo tài khoản mới đúng họ tên này.':'')))return;
   call('xoaTaiKhoan',{username:u.username},function(r){if(!r.ok){msg('umsg',r.msg);return}msg('umsg','Đã xóa tài khoản '+u.username+'.',true);loadUsers()})}
 function resetPw(u){if(!confirm('Đặt lại mật khẩu của '+u+'?'))return;call('datLaiMatKhau',{username:u},function(r){msg('umsg',r.ok?'Mật khẩu tạm của '+u+': '+r.matKhauTam+' (chỉ hiện một lần, gửi riêng cho người đó)':r.msg,r.ok)})}

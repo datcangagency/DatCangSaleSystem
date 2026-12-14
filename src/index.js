@@ -4,7 +4,8 @@
 const SESSION_MS = 6 * 3600 * 1000, MAX_FAIL = 5, LOCK_MS = 15 * 60 * 1000;
 const PBKDF2_ITERS = 10000;          // Goi y: Workers Free chi cho 10 ms CPU/yeu cau; do thuc te truoc khi tang
 const MIN_PASS = 10;
-const ROLES = ['Admin', 'QLDA', 'Sale'];
+const ROLES = ['Admin', 'Trưởng phòng', 'QLDA', 'Sale'];
+const QUAN_LY = ['Admin', 'Trưởng phòng']; // quan ly tien: thu, huy thu, sua hop dong, doanh thu
 const CLOSED = ['Đã ký', 'Mất', 'Không tiềm năng'];
 const LOSS = ['Mất', 'Không tiềm năng'];
 const DA_GUI = 'Đã gửi Proposal';   // giai đoạn bắt buộc có link Proposal
@@ -97,7 +98,7 @@ async function phanTichHD(env, rows) {
   if (!rows.length) return [];
   const [dots, thu, tt, gh, ld] = await env.DB.batch([
     env.DB.prepare('SELECT hd_ma, dot, ty_le, so_tien, han FROM dot_thu ORDER BY hd_ma, dot'),
-    env.DB.prepare('SELECT hd_ma, SUM(so_tien) AS s, MAX(ngay) AS cuoi FROM thu_tien GROUP BY hd_ma'),
+    env.DB.prepare('SELECT hd_ma, SUM(so_tien) AS s, MAX(ngay) AS cuoi FROM thu_tien WHERE huy_luc = 0 GROUP BY hd_ma'),
     env.DB.prepare('SELECT hd_ma, COUNT(*) AS n, MAX(ngay) AS cuoi FROM thuc_thi GROUP BY hd_ma'),
     env.DB.prepare("SELECT hd_ma, SUM(so_luong) AS s FROM thuc_thi WHERE loai = 'Giao sản phẩm' GROUP BY hd_ma"),
     env.DB.prepare('SELECT ma, qlda, link_brief FROM leads WHERE ma IN (SELECT lead_ma FROM contracts)'),
@@ -688,7 +689,7 @@ const API = {
     if (!c || (a.role === 'Sale' && c.sale !== a.ten)) return fail('Không tìm thấy hợp đồng.');
     const [p] = await phanTichHD(env, [c]);
     const [thu, tt] = await env.DB.batch([
-      env.DB.prepare('SELECT id, ngay, so_tien, ghi_chu, boi, luc FROM thu_tien WHERE hd_ma = ? ORDER BY ngay, id').bind(c.ma),
+      env.DB.prepare('SELECT id, ngay, so_tien, ghi_chu, boi, luc, huy_luc, huy_boi, huy_ly_do FROM thu_tien WHERE hd_ma = ? ORDER BY ngay, id').bind(c.ma),
       env.DB.prepare('SELECT id, ngay, loai, so_luong, noi_dung, boi, luc FROM thuc_thi WHERE hd_ma = ? ORDER BY ngay DESC, id DESC').bind(c.ma),
     ]);
     return { ok: true, hd: hdOut(p), thu: thu.results, thucThi: tt.results, canhBao: canhBaoHD([p]), loaiThucThi: LOAI_TT };
@@ -701,7 +702,7 @@ const API = {
     if (!Number.isFinite(so) || so <= 0) return fail('Số tiền phải lớn hơn 0.');
     if (!validDate(ngay)) return fail('Ngày thu không hợp lệ.');
     if (gc.length > 300) return fail('Ghi chú tối đa 300 ký tự.');
-    const da = tien((await env.DB.prepare('SELECT SUM(so_tien) AS s FROM thu_tien WHERE hd_ma = ?').bind(c.ma).first()).s);
+    const da = tien((await env.DB.prepare('SELECT SUM(so_tien) AS s FROM thu_tien WHERE hd_ma = ? AND huy_luc = 0').bind(c.ma).first()).s);
     if (da + Math.round(so) > c.gia_tri) return fail(`Vượt giá trị hợp đồng: đã thu ${da.toLocaleString('vi-VN')} đ, còn phải thu ${(c.gia_tri - da).toLocaleString('vi-VN')} đ.`);
     const t = now();
     await env.DB.batch([
@@ -712,8 +713,24 @@ const API = {
     return { ok: true, conPhai: c.gia_tri - da - Math.round(so) };
   },
 
+  async huyThuTien(env, req, a, d) {
+    const id = Number(d.id), ly = String(d.lyDo || '').trim();
+    if (!ly) return fail('Phải ghi lý do hủy.');
+    if (ly.length > 300) return fail('Lý do tối đa 300 ký tự.');
+    const k = await env.DB.prepare('SELECT id, hd_ma, so_tien, ngay, huy_luc FROM thu_tien WHERE id = ?').bind(Number.isInteger(id) ? id : 0).first();
+    if (!k) return fail('Không tìm thấy khoản thu.');
+    if (k.huy_luc) return fail('Khoản thu này đã hủy rồi.');
+    const t = now();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE thu_tien SET huy_luc=?, huy_boi=?, huy_ly_do=? WHERE id=? AND huy_luc=0').bind(t, a.ten, safe(ly), k.id),
+      env.DB.prepare('UPDATE contracts SET sua_boi=?, sua_luc=? WHERE ma=?').bind(a.ten, t, k.hd_ma),
+      logStmt(env, a.username, 'HUY_THU_TIEN', k.hd_ma, `${k.so_tien} | ${k.ngay} | ${safe(ly)}`),
+    ]);
+    return { ok: true };
+  },
+
   async ghiThucThi(env, req, a, d) {
-    if (a.role === 'Sale') return fail('Sale không ghi thực thi; nhờ QLDA hoặc Admin.');
+    if (a.role !== 'QLDA' && a.role !== 'Admin') return fail('Chỉ QLDA hoặc Admin được ghi thực thi.');
     const c = await env.DB.prepare('SELECT ma FROM contracts WHERE ma = ?').bind(String(d.ma || '')).first();
     if (!c) return fail('Không tìm thấy hợp đồng.');
     const loai = String(d.loai || ''), ngay = String(d.ngay || homNayVN()), nd = String(d.noiDung || '').trim(), sl = d.soLuong === '' || d.soLuong == null ? 0 : Number(d.soLuong);
@@ -747,7 +764,7 @@ const API = {
     const doiTien = has('giaTri') || has('keHoach') || has('ngayKy');
     let dots = null;
     if (doiTien) {
-      if (await env.DB.prepare('SELECT 1 FROM thu_tien WHERE hd_ma = ?').bind(c.ma).first()) e.push('Hợp đồng đã có khoản thu, không đổi giá trị / kiểu thanh toán / ngày ký được.');
+      if (await env.DB.prepare('SELECT 1 FROM thu_tien WHERE hd_ma = ? AND huy_luc = 0').bind(c.ma).first()) e.push('Hợp đồng đã có khoản thu, không đổi giá trị / kiểu thanh toán / ngày ký được.');
       else {
         n.gia_tri = has('giaTri') ? tien(d.giaTri) : c.gia_tri; n.ke_hoach = has('keHoach') ? String(d.keHoach) : c.ke_hoach; n.ngay_ky = has('ngayKy') ? String(d.ngayKy) : c.ngay_ky;
         if (!(n.gia_tri > 0)) e.push('Giá trị phải lớn hơn 0.'); if (!KE_HOACH.includes(n.ke_hoach)) e.push('Kiểu thanh toán không hợp lệ.'); if (!validDate(n.ngay_ky)) e.push('Ngày ký không hợp lệ.');
@@ -780,8 +797,8 @@ const API = {
     const live = ds.filter((c) => c.trang_thai !== 'Hủy');
     const [ky, thu, thuC] = await env.DB.batch([
       env.DB.prepare("SELECT substr(ngay_ky,1,7) AS m, COUNT(*) AS n, SUM(gia_tri) AS s FROM contracts WHERE trang_thai <> 'Hủy' AND ngay_ky >= ? AND ngay_ky <= ? GROUP BY m").bind(m0 + '-01', th + '-31'),
-      env.DB.prepare('SELECT substr(ngay,1,7) AS m, SUM(so_tien) AS s FROM thu_tien WHERE ngay >= ? AND ngay <= ? GROUP BY m').bind(m0 + '-01', th + '-31'),
-      env.DB.prepare("SELECT c.sale AS k, SUM(t.so_tien) AS s FROM thu_tien t JOIN contracts c ON c.ma = t.hd_ma WHERE substr(t.ngay,1,7) = ? GROUP BY c.sale").bind(th),
+      env.DB.prepare('SELECT substr(ngay,1,7) AS m, SUM(so_tien) AS s FROM thu_tien WHERE huy_luc = 0 AND ngay >= ? AND ngay <= ? GROUP BY m').bind(m0 + '-01', th + '-31'),
+      env.DB.prepare("SELECT c.sale AS k, SUM(t.so_tien) AS s FROM thu_tien t JOIN contracts c ON c.ma = t.hd_ma WHERE t.huy_luc = 0 AND substr(t.ngay,1,7) = ? GROUP BY c.sale").bind(th),
     ]);
     const mk = {}, mt = {}; for (const x of ky.results) mk[x.m] = x; for (const x of thu.results) mt[x.m] = x.s || 0;
     const xuHuong = []; for (let i = 11; i >= 0; i--) { const m = prev(th, i); xuHuong.push({ m, ky: tien((mk[m] || {}).s), n: (mk[m] || {}).n || 0, thu: tien(mt[m]) }); }
@@ -838,6 +855,20 @@ const API = {
     ]);
     return { ok: true, matKhauTam: pw };
   },
+  async doiVaiTro(env, req, a, d) {
+    const un = String(d.username || '').trim().toLowerCase(), role = String(d.role || '');
+    if (un === a.username) return fail('Không thể tự đổi vai trò của chính mình.');
+    if (!ROLES.includes(role)) return fail('Vai trò không hợp lệ.');
+    const u = await env.DB.prepare('SELECT role FROM users WHERE username = ?').bind(un).first();
+    if (!u) return fail('Không có tài khoản này.');
+    if (u.role === role) return { ok: true };
+    await env.DB.batch([
+      env.DB.prepare('UPDATE users SET role = ? WHERE username = ?').bind(role, un),
+      env.DB.prepare('DELETE FROM sessions WHERE username = ?').bind(un),
+      logStmt(env, a.username, 'DOI_VAI_TRO', un, `${u.role} -> ${role}`),
+    ]);
+    return { ok: true };
+  },
   async datLaiMatKhau(env, req, a, d) {
     const un = String(d.username || '').trim().toLowerCase();
     if (!(await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(un).first())) return fail('Không có tài khoản này.');
@@ -874,12 +905,12 @@ const API = {
   },
 };
 
-// quyen: 'public' = khong can dang nhap; 'auth' = da dang nhap (ke ca dang bat buoc doi MK); 'use' = da doi MK; 'admin'
+// quyen: 'public' = khong can dang nhap; 'auth' = da dang nhap (ke ca dang bat buoc doi MK); 'use' = da doi MK; 'quanly' = Admin hoac Truong phong; 'admin'
 const PERM = {
   login: 'public', phien: 'public', logout: 'public', doiMatKhau: 'auth', layDanhMuc: 'use',
   themLead: 'use', danhSachLead: 'use', doiGiaiDoan: 'use', capNhatSdt: 'use', suaNhanh: 'use', ghiHoSo: 'use', ghiYKien: 'use', chuyenSale: 'use', lichSu: 'use', chiTietLead: 'use', baoCao: 'use', thongKe: 'use',
-  taoHopDong: 'use', danhSachHopDong: 'use', chiTietHopDong: 'use', ghiThucThi: 'use', canhBaoHopDong: 'use', ghiThuTien: 'admin', suaHopDong: 'admin', doanhThu: 'admin',
-  danhSachTaiKhoan: 'admin', taoTaiKhoan: 'admin', datLaiMatKhau: 'admin', tatTaiKhoan: 'admin', xoaTaiKhoan: 'admin', saoLuu: 'admin',
+  taoHopDong: 'use', danhSachHopDong: 'use', chiTietHopDong: 'use', ghiThucThi: 'use', canhBaoHopDong: 'use', ghiThuTien: 'quanly', huyThuTien: 'quanly', suaHopDong: 'quanly', doanhThu: 'quanly',
+  danhSachTaiKhoan: 'admin', taoTaiKhoan: 'admin', datLaiMatKhau: 'admin', tatTaiKhoan: 'admin', xoaTaiKhoan: 'admin', saoLuu: 'admin', doiVaiTro: 'admin',
 };
 
 async function khoiTao(env, req) {
@@ -910,6 +941,7 @@ export default {
         if (!a) return json({ ok: false, expired: true, msg: 'Phiên đã hết hạn, đăng nhập lại.' });
         if (perm === 'use' && a.doiMK) return json(fail('Đổi mật khẩu trước khi dùng.'));
         if (perm === 'admin' && a.role !== 'Admin') return json(fail('Không đủ quyền.'), 403);
+        if (perm === 'quanly' && (a.doiMK || !QUAN_LY.includes(a.role))) return json(fail('Không đủ quyền.'), 403);
       }
       const d = await req.json().catch(() => ({}));
       return json(await API[fn](env, req, a, d || {}));
